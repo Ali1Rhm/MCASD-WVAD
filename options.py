@@ -72,7 +72,7 @@ def parse_args():
     )
 
     # --- architecture: multi-prototype statistical modeling ---
-    parser.add_argument("--K", type=int, default=8, help="number of normal prototypes")
+    parser.add_argument("--K", type=int, default=4, help="number of normal prototypes")
     parser.add_argument("--eps_var", type=float, default=1e-6)
 
     # --- architecture: adaptive gating ---

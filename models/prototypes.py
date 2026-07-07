@@ -41,12 +41,13 @@ class PrototypeBank(nn.Module):
         return d2
 
     def plain_sqdist(self, z):
-        """Ungated squared Euclidean distance ||z_i - mu_k||^2, used by the push loss.
+        """Mean-per-dimension squared Euclidean distance ||z_i - mu_k||^2 / C,
+        used by the pull/push losses (DACLoss).
 
         z: (B,T,C) -> (B,T,K)
         """
         resid2 = (z.unsqueeze(2) - self.mu.view(1, 1, self.K, self.C)) ** 2
-        return resid2.sum(-1)
+        return resid2.mean(-1)
 
     def responsibilities(self, d2):
         """Soft assignment r_ik = pi_k*exp(-d_ik^2/2) / sum_j pi_j*exp(-d_ij^2/2).
