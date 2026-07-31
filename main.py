@@ -36,6 +36,11 @@ if __name__ == "__main__":
         project="MCASD-WVAD",
         name=args.version,
         config=vars(args),
+        # offline is set explicitly here rather than relying on the wandb/settings
+        # file that `wandb offline` writes: that file lives inside wandb/, so
+        # clearing that directory silently reverts logging to online mode and the
+        # run then dies asking for an API key.
+        mode=args.wandb_mode,
         settings=wandb.Settings(code_dir=os.path.dirname(os.path.abspath(__file__))),
         save_code=True,
     )
@@ -135,6 +140,17 @@ if __name__ == "__main__":
         if (step - 1) % len(abnormal_train_loader) == 0:
             abnormal_loader_iter = iter(abnormal_train_loader)
 
+        if (
+            not args.skip_stage0
+            and args.reinit_proto_at_joint
+            and step == args.warmup_iters + 1
+        ):
+            net.embedding.requires_grad_(False)
+            net.selfatt.requires_grad_(False)
+            stage0_init_prototypes.run(net, kmeans_loader, args, device="cuda")
+            net.embedding.requires_grad_(True)
+            net.selfatt.requires_grad_(True)
+
         if step <= args.warmup_iters:
             res, losses = train.train_warmup(
                 net,
@@ -178,5 +194,21 @@ if __name__ == "__main__":
                     v if v > best_scores[best_name] else best_scores[best_name]
                 )
 
+            pi = net.prototypes.pi.detach().cpu()
+            wandb.log(
+                {
+                    "proto/pi_max": pi.max().item(),
+                    "proto/pi_min": pi.min().item(),
+                    "proto/n_active": (pi > 0.01).sum().item(),
+                    "proto/total_revivals": net.prototypes.total_revivals.item(),
+                },
+                step=step,
+            )
+
         wandb.log(metric, step=step)
         wandb.log(best_scores, step=step)
+
+    torch.save(
+        net.state_dict(),
+        os.path.join(args.model_path, f"{args.dataset}_last_{args.seed}.pkl"),
+    )
